@@ -319,13 +319,13 @@ function mark(){
 }
 document.addEventListener('pointerdown',e=>{prevSel=sel;sel=keyOf(e);mark()},true);
 document.addEventListener('wheel',e=>{
- if(!sel||keyOf(e)!==sel||!e.deltaY)return;
+ if(!sel||sel=='s1'||sel=='s2'||sel.id=='sw'||keyOf(e)!==sel||!e.deltaY)return;
  e.preventDefault();act(e.deltaY<0?1:-1);
 },{passive:false});
 // Pfeiltasten wirken auf das ausgewählte Feld wie das Mausrad
 document.addEventListener('keydown',e=>{
  const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];
- if(!d||!sel||(e.target.matches('select,input')&&e.target!==sel))return;
+ if(!d||!sel||sel=='s1'||sel=='s2'||sel.id=='sw'||(e.target.matches('select,input')&&e.target!==sel))return;
  if((sel.type=='number'||sel.type=='date')&&(e.key=='ArrowLeft'||e.key=='ArrowRight'))return;
  e.preventDefault();act(d);
 });
@@ -344,8 +344,6 @@ function act(d){
  else if(sel=='r')stepR(5*d);
  else if(sel[0]=='c')$('sh').value=num('sh')+5*d;
  else if(sel[0]=='d')$('byp').value=d>0?1:0;
- else if(sel=='s1'){s1=d>0;if($('sw').value!='k')$('sw').value=s1?'r':'o'}
- else if(sel=='s2')$('sw').value=d>0?'k':s1?'r':'o';
  update();
 }
 $('sc').onpointerdown=point;$('sc').onpointermove=point;$('sc').onpointerup=$('sc').onpointercancel=()=>drag='';
