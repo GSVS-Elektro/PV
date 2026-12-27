@@ -35,7 +35,7 @@ select.sel,button.sel,input.sel{border-style:solid!important;outline-style:solid
 <select id="mode" aria-label="Verschaltung"><option value="1" selected>1 Modul</option><option value="s">2 Module in Reihe</option><option value="p">2 Module parallel</option></select>
 <select id="byp" aria-label="Bypassdioden"><option value="0" selected>Bypassdiode aus</option><option value="1">1 Bypassdiode je Modul</option></select>
 <span>Schalter S1:</span><select id="sw"><option value="o" selected>offen (Leerlauf)</option><option value="k">Kurzschluss</option><option value="r">Last</option></select>
-<button class="s" data-d="03-20">Frühling</button><button class="s" data-d="06-21">Sommer</button><button class="s" data-d="09-23">Herbst</button><button class="s" data-d="12-21">Winter</button>
+<button class="s" data-d="03-20">Frühling</button><button class="s" data-d="06-21">Sommer</button><button class="s" data-d="09-23">Herbst</button><button class="s" data-d="12-21">Winter</button><button class="s" id="reset" style="margin-left:auto">⟲ Grundposition</button>
 </div>
 <svg id="sc" viewBox="0 0 640 340" style="touch-action:none;user-select:none;max-width:900px;margin:8px auto" role="img" aria-label="Aufgeständerte PV-Anlage"></svg>
 <div style="overflow-x:auto"><svg id="sch" tabindex="0" viewBox="0 0 640 350" style="min-width:560px" role="img" aria-label="Technologieschema"></svg></div>
@@ -60,8 +60,8 @@ select.sel,button.sel,input.sel{border-style:solid!important;outline-style:solid
 <section><h2>Messung und Last</h2>
 <label>Lastwiderstand R<sub>L</sub> <output id="Ro"></output><input type="range" id="R" min="0" max="1000" value="600"></label>
 <table id="meas"></table>
-<div class="r"><button id="rec">Messwert notieren</button><button id="sweep">Messreihe automatisch</button><button id="mpp">R<sub>L</sub> auf MPP einstellen</button><button id="clr">Messwerte löschen</button></div>
-<label><input type="checkbox" id="curve" checked> Kennlinien und MPP anzeigen (für Schüleraufgaben abwählen)</label>
+<div class="r"><button id="rec">Messwert notieren</button><button id="sweep">Messreihe automatisch</button><button id="mpp">R<sub>L</sub> auf MPP einstellen</button><button id="mppt">MPPT</button><button id="clr">Messwerte löschen</button></div>
+<label><input type="checkbox" id="curve"> Kennlinien und MPP anzeigen</label>
 </section>
 </div>
 <div class="g">
@@ -82,7 +82,7 @@ select.sel,button.sel,input.sel{border-style:solid!important;outline-style:solid
 <script>
 const $=id=>document.getElementById(id),num=id=>+$(id).value,f=(x,d=2)=>x.toFixed(d).replace('.',','),rad=Math.PI/180;
 const shade=[Array(36).fill(false),Array(36).fill(false)];
-let s1=false,pts=[],wh=0,playing=false,last=0,G=1000,theta=0,S;
+let s1=false,mppt=false,pts=[],wh=0,playing=false,last=0,G=1000,theta=0,S;
 const R=()=>!num('R')?0:0.1*Math.pow(10,num('R')/250); // 0,1 Ω ... 1 kΩ
 const setR=r=>$('R').value=Math.round(250*Math.log10(Math.max(.1,Math.min(1000,r))/.1));
 function moduleModel(m){
@@ -147,7 +147,7 @@ function schematic(env){
  [0,1].forEach(m=>{const x=110+m*150,off=m&&!two;
   h+=`<g opacity="${off?.25:1}"><rect x="${x}" y="80" width="88" height="182" fill="var(--s)" stroke="currentColor"/>`;
   shade[m].forEach((s,k)=>{h+=`<rect class="k" data-a="c" data-m="${m}" data-k="${k}" x="${x+2+k%4*21}" y="${82+Math.floor(k/4)*20}" width="20" height="19" fill="var(--c)"/>`+(s?`<rect pointer-events="none" x="${x+2+k%4*21}" y="${82+Math.floor(k/4)*20}" width="20" height="19" fill="#000" opacity="${.25+num('sh')*.006}" stroke="var(--sun)"/>`:'')});
-  h+=`<rect class="x" data-x="c${m}" pointer-events="none" x="${x+1}" y="81" width="86" height="181" fill="none"/>`+T(x+29,78,'+','v')+T(x+49,78,'−','v')+T(x+44,276,`G${m+1}  ${f(num('T'+(m+1)),0)} °C`,'m');
+  h+=`<rect class="x" data-x="c${m}" pointer-events="none" x="${x+1}" y="81" width="86" height="181" fill="none"/>`+T(x+29,78,'+','v')+T(x+49,78,'−','v')+T(x+44,276,`G${m+1}  ${f(num('T'+(m+1)),0)} °C`+(off?'':` · ${f(S.cur[m])} A`),'m');
   {// Bypassdiode antiparallel zum Modul: Anode an −, Katode an +
    const M=S.M[m],on=n&&!off&&M.raw(M.groups[0],S.cur[m])<-.45,c=on?'var(--p)':'currentColor';
    h+=`<g class="k" data-a="d" data-m="${m}"><rect class="x" data-x="d${m}" x="${x+10}" y="279" width="68" height="40" fill="transparent"/>`
@@ -185,6 +185,18 @@ function animate(now){
  requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
+// Grundposition: Modul 45° nach Süden, Sonne im Tageshöchststand der gewählten Jahreszeit
+$('reset').onclick=()=>{
+ playing=false;$('play').textContent='Start';$('curve').checked=false;$('trk').checked=$('trk1').checked=false;
+ const pos=sun();let noon=0;for(let m=1;m<1440;m++)if(pos(m)[0]>pos(noon)[0])noon=m;
+ const goal={tilt:45,maz:180,time:noon},from={},start=performance.now();
+ for(const id in goal)from[id]=num(id);
+ $('time').step='any';
+ const move=now=>{const k=Math.max(0,Math.min(1,(now-start)/1200)),e=k*k*(3-2*k);
+  for(const id in goal)$(id).value=from[id]+(goal[id]-from[id])*e;
+  update();if(k<1)requestAnimationFrame(move)};
+ requestAnimationFrame(move);
+};
 function chart(){
  const show=$('curve').checked,um=Math.max(1,S.Uoc,...pts.map(p=>p[0]))*1.08,im=Math.max(.01,S.Isc,...pts.map(p=>p[1]))*1.15,pm=Math.max(.01,S.mp[2],...pts.map(p=>p[0]*p[1]))*1.15;
  const x=u=>40+u/um*340,y=(v,m)=>225-v/m*200,line=(k,m,c)=>L('M'+S.c.map(p=>x(p[0])+' '+y(p[k],m)).join('L'),c);
@@ -197,20 +209,23 @@ function chart(){
  $('ch').innerHTML=h;
 }
 function update(dt=0){
- const env=environment(dt);S=solve();schematic(env);setFlows();chart();
+ const env=environment(dt);S=solve();
+ // MPPT: R_L laufend auf den MPP nachführen
+ if(mppt&&$('sw').value=='r'&&S.mp[1]>0){setR(S.mp[0]/S.mp[1]);S=solve()}
+ $('mppt').classList.toggle('on',mppt);schematic(env);setFlows();chart();
  document.querySelectorAll('input[data-u]').forEach(i=>i.previousElementSibling.textContent=String(+(+i.value).toFixed(3)).replace('.',',')+' '+i.dataset.u);
  if(document.activeElement!==$('lx'))$('lx').value=+(num('E')*120).toFixed(2);
  scene(env);mark();
  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',$('date').value.slice(5)==b.dataset.d));
  $('Ro').textContent=f(R(),1)+' Ω';const t=num('time');$('to').textContent=String(t/60|0).padStart(2,'0')+':'+String(t%60|0).padStart(2,'0');
  const row=(a,b)=>`<tr><th style="text-align:left">${a}</th><td>${b}</td></tr>`;
- $('meas').innerHTML=row('Leerlaufspannung U₀',f(S.Uoc)+' V')+row('Kurzschlussstrom I<sub>K</sub>',f(S.Isc)+' A')+row('Arbeitspunkt U / I',f(S.U)+' V / '+f(S.I)+' A')+row('Leistung P',f(S.U*S.I)+' W')
+ $('meas').innerHTML=row('Leerlaufspannung U₀',f(S.Uoc)+' V')+row('Kurzschlussstrom I<sub>K</sub>',f(S.Isc)+' A')+row('Arbeitspunkt U / I',f(S.U)+' V / '+f(S.I)+' A')+row('Leistung P',f(S.U*S.I)+' W')+(S.md=='1'?[0]:[0,1]).map(m=>{const i=S.cur[m],u=S.M[m].V(i);return row('Modul G'+(m+1)+': U / I / P',f(u)+' V / '+f(i)+' A / '+f(u*i,1)+' W')}).join('')
   +($('curve').checked?row('MPP: U / I',f(S.mp[0])+' V / '+f(S.mp[1])+' A')+row('MPP: P',f(S.mp[2])+' W')+row('Füllfaktor',S.mp[2]?f(S.mp[2]/S.Uoc/S.Isc*100,1)+' %':'–'):'');
  $('info').innerHTML=`<span class="nw">γ<sub>S</sub> = ${f(env.el,1)}°</span>, <span class="nw">Azimut ${f(env.az,0)}°</span><br><b>Tagesertrag: ${f(wh,1)} Wh</b>`;
  $('log').innerHTML='<tr><th>R<sub>L</sub> in Ω</th><th>U in V</th><th>I in A</th><th>P in W</th></tr>'+pts.map(p=>`<tr><td>${f(p[2],1)}</td><td>${f(p[0])}</td><td>${f(p[1])}</td><td>${f(p[0]*p[1])}</td></tr>`).join('');
 }
 [['Zellenreihe M1',0,k=>k>=32],['halbes Modul M1',0,k=>k%4<2],['Modul 1',0,()=>1],['Modul 2',1,()=>1],['Schatten entfernen',-1]].forEach(([n,m,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{shade.forEach((a,j)=>a.forEach((_,k)=>{if(m<0)a[k]=false;else if(j==m&&t(k))a[k]=true}));update()};$('shb').append(b)});
-const stepR=d=>$('R').value=num('R')+d;
+const stepR=d=>{mppt=false;$('R').value=num('R')+d};
 $('sch').onclick=e=>{const g=e.target.closest('[data-a]');if(!g)return;const a=g.dataset.a;
  if(a=='c')shade[g.dataset.m][g.dataset.k]^=true;
  if(a=='d')$('byp').value=(+$('byp').value+1)%2;
@@ -223,6 +238,7 @@ document.addEventListener('input',e=>{const i=e.target.id;
  if(i=='sw'&&$('sw').value!='k')s1=$('sw').value=='r';
  if(i=='trk')$('trk1').checked=false;
  if(i=='trk1')$('trk').checked=false;
+ if(i=='R')mppt=false;
  if(i=='wx')$('E').value=num('wx');
  if(i=='tilt'||i=='maz')$('trk').checked=false;
  if(i=='maz')$('trk1').checked=false;
@@ -234,6 +250,7 @@ const rec=()=>{pts.push([S.U,S.I,$('sw').value=='r'?R():$('sw').value=='k'?0:Inf
 $('rec').onclick=()=>{rec();update()};
 $('sweep').onclick=()=>{pts=[];const old=$('R').value,o=$('sw').value;$('sw').value='r';for(const r of [.1,2,4,5,6,7,8,10,12,15,20,30,50,100,1000]){setR(r*($('mode').value=='s'?2:$('mode').value=='p'?.5:1));S=solve();rec()}$('R').value=old;$('sw').value=o;update()};
 $('mpp').onclick=()=>{if(S.mp[1]>0){setR(S.mp[0]/S.mp[1]);$('sw').value='r';s1=true;update()}};
+$('mppt').onclick=()=>{mppt=!mppt;if(mppt){$('sw').value='r';s1=true}update()};
 $('clr').onclick=()=>{pts=[];update()};
 function tick(now){if(!playing)return;const dt=Math.min(.5,(now-last)/1000);if(dt>=.08){last=now;
   const m=dt*num('speed');let t=num('time')+m;
@@ -272,7 +289,7 @@ function scene({el,az}){
 let drag='';
 function point(e){
  const s=$('sc'),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse()),cl=(v,a,z)=>Math.round(Math.max(a,Math.min(z,v))),y=p.y-100;
- if(e.type=='pointerdown'){drag=sceneHit(p);if(drag)s.setPointerCapture(e.pointerId)}
+ if(e.type=='pointerdown'){const hit=sceneHit(p);drag=hit&&hit===prevSel?hit:'';if(drag)s.setPointerCapture(e.pointerId)}
  if(!drag)return;
  if(drag=='sun'){const pos=sun();let t=0,best=1e9;for(let m=0;m<1440;m+=2){const q=pos(m);if(q[0]<=0)continue;const[x,yy]=proj(q[0],q[1]),d=Math.hypot(x-p.x,yy-p.y);if(d<best){best=d;t=m}}$('time').step='any';$('time').value=t}
  else{$('trk').checked=false;if(drag=='maz')$('trk1').checked=false;
@@ -281,7 +298,7 @@ function point(e){
  update();
 }
 // Auswahl (durchgezogener Rahmen) und Mausrad
-let sel='';
+let sel='',prevSel='';
 function sceneHit(p){
  if(p.y>268&&p.x>535)return'tilt';
  if(Math.hypot(p.x-60,p.y-295)<42)return'maz';
@@ -300,7 +317,7 @@ function mark(){
  document.querySelectorAll('.x').forEach(x=>x.classList.toggle('sel',x.dataset.x===sel));
  document.querySelectorAll('select,input,button').forEach(x=>x.classList.toggle('sel',x===sel));
 }
-document.addEventListener('pointerdown',e=>{sel=keyOf(e);mark()},true);
+document.addEventListener('pointerdown',e=>{prevSel=sel;sel=keyOf(e);mark()},true);
 document.addEventListener('wheel',e=>{
  if(!sel||keyOf(e)!==sel||!e.deltaY)return;
  e.preventDefault();act(e.deltaY<0?1:-1);
