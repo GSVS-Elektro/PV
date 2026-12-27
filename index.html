@@ -224,7 +224,7 @@ function update(dt=0){
  $('info').innerHTML=`<span class="nw">γ<sub>S</sub> = ${f(env.el,1)}°</span>, <span class="nw">Azimut ${f(env.az,0)}°</span><br><b>Tagesertrag: ${f(wh,1)} Wh</b>`;
  $('log').innerHTML='<tr><th>R<sub>L</sub> in Ω</th><th>U in V</th><th>I in A</th><th>P in W</th></tr>'+pts.map(p=>`<tr><td>${f(p[2],1)}</td><td>${f(p[0])}</td><td>${f(p[1])}</td><td>${f(p[0]*p[1])}</td></tr>`).join('');
 }
-[['Zellenreihe M1',0,k=>k>=32],['halbes Modul M1',0,k=>k%4<2],['Modul 1',0,()=>1],['Modul 2',1,()=>1],['Schatten entfernen',-1]].forEach(([n,m,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{shade.forEach((a,j)=>a.forEach((_,k)=>{if(m<0)a[k]=false;else if(j==m&&t(k))a[k]=true}));update()};$('shb').append(b)});
+[['Zellenreihe G1',0,k=>k>=32],['halbes Modul G1',0,k=>k%4<2],['Modul G1',0,()=>1],['Modul G2',1,()=>1],['Schatten entfernen',-1]].forEach(([n,m,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{shade.forEach((a,j)=>a.forEach((_,k)=>{if(m<0)a[k]=false;else if(j==m&&t(k))a[k]=true}));update()};$('shb').append(b)});
 const stepR=d=>{mppt=false;$('R').value=num('R')+d};
 $('sch').onclick=e=>{const g=e.target.closest('[data-a]');if(!g)return;const a=g.dataset.a;
  if(a=='c')shade[g.dataset.m][g.dataset.k]^=true;
@@ -275,7 +275,7 @@ function scene({el,az}){
   [[0,0],[1,0],[0,1],[1,1]].forEach(([u,v])=>h+=L(`M${ox+u*ux+v*vx} ${oy+u*uy+v*vy}v${8+v*hb}`,'var(--m)',3));
   h+=`<g transform="matrix(${ux} ${uy} ${vx} ${vy} ${ox} ${oy})"><rect width="1" height="1" fill="${back?'var(--m)':'var(--c)'}"/>`
   +(back?[]:shade[m]).map((s,k)=>`<rect x="${k%4/4}" y="${(8-Math.floor(k/4))/9}" width=".24" height=".1" fill="${s?'#000':'#fff'}" opacity="${s?.3+num('sh')*.006:.1}"/>`).join('')+'</g>'
-  +T(cx,262,'Modul '+(m+1)+(back?' (Rückseite)':''),'m')});
+  +T(cx,262,'Modul G'+(m+1)+(back?' (Rückseite)':''),'m')});
  h+=rays+(front?disc:'');
  const ma=num('maz')*rad;
  h+=`<g transform="translate(0 100)"><circle class="x" data-x="maz" cx="60" cy="195" r="36" fill="var(--s)" stroke="currentColor"/>`+T(60,173,'N','m h')+T(60,227,'S','m h')+T(87,200,'W','m h')+T(33,200,'O','m h')
